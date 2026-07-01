@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Browser profile (contains login session - DO NOT commit)
+.browser-profile/
+
+# Logs
+logs/
+
+# OS files
+.DS_Store
+
+# Database backups (contain cookies)
+*.db
+backups/
+
+# Claude config
+.claude/

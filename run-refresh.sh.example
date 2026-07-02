@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# MiMo Cookie Auto-Refresh Script
+# This script is called by cron to refresh cookies daily
+#
+# Setup:
+#   1. Copy this file: cp run-refresh.sh.example run-refresh.sh
+#   2. Edit run-refresh.sh and set PROJECT_DIR to your actual path
+#   3. Make executable: chmod +x run-refresh.sh
+#   4. Install cron: ./mimo-cookie install-cron
+
+# Set working directory - CHANGE THIS TO YOUR ACTUAL PATH
+PROJECT_DIR="$HOME/Downloads/Project/Mimo-usage-auto-update"
+
+# Log start time
+echo "=== Refresh started at $(date) ===" >> "$PROJECT_DIR/logs/cron.log"
+
+# Run refresh script
+/opt/homebrew/opt/node@22/bin/node "$PROJECT_DIR/src/refresh-cookie.js" >> "$PROJECT_DIR/logs/cron.log" 2>&1
+
+# Log completion
+echo "=== Refresh completed at $(date) ===" >> "$PROJECT_DIR/logs/cron.log"

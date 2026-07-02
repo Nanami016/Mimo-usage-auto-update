@@ -16,3 +16,6 @@ backups/
 
 # Claude config
 .claude/
+
+# Local scripts (contain user-specific paths)
+run-refresh.sh

@@ -135,6 +135,38 @@ cmd_uninstall() {
   fi
 }
 
+cmd_install_cron() {
+  local hour="${MIMO_REFRESH_HOUR:-10}"
+  local minute="${MIMO_REFRESH_MINUTE:-0}"
+  local cron_entry="0 $hour * * * $PROJECT_DIR/run-refresh.sh"
+
+  # Check if already installed
+  if crontab -l 2>/dev/null | grep -q "run-refresh.sh"; then
+    warn "Crontab scheduler is already installed."
+    info "Uninstall first with: mimo-cookie uninstall-cron"
+    return 0
+  fi
+
+  # Add to crontab
+  (crontab -l 2>/dev/null; echo "# MiMo Cookie Auto-Refresh - Daily at ${hour}:${minute}"; echo "$cron_entry") | crontab -
+
+  ok "Crontab scheduler installed! Cookies will refresh daily at $(printf '%02d' "$hour"):$(printf '%02d' "$minute")."
+  echo ""
+  echo "  Entry: $cron_entry"
+  echo "  Logs:  $PROJECT_DIR/logs/cron.log"
+  echo ""
+  echo "  To customize time: MIMO_REFRESH_HOUR=11 MIMO_REFRESH_MINUTE=30 mimo-cookie install-cron"
+}
+
+cmd_uninstall_cron() {
+  if crontab -l 2>/dev/null | grep -q "run-refresh.sh"; then
+    crontab -l 2>/dev/null | grep -v "run-refresh.sh" | grep -v "MiMo Cookie Auto-Refresh" | crontab -
+    ok "Crontab scheduler uninstalled."
+  else
+    warn "Crontab scheduler was not installed."
+  fi
+}
+
 cmd_status() {
   if is_loaded; then
     ok "Scheduler is INSTALLED and active."
@@ -157,18 +189,22 @@ cmd_help() {
 mimo-cookie - MiMo cookie auto-refresh for cc-switch
 
 Commands:
-  refresh    Refresh cookies now (headless browser)
-  login      Open visible browser for manual login (first time setup)
-  check      Check if current cookies in cc-switch DB are valid
-  status     Show scheduler status and last log entry
-  install    Install daily scheduler (default: 10:00, customize with env vars)
-  uninstall  Remove the daily scheduler
-  log        Show recent log entries (default: 30 lines)
-  help       Show this help message
+  refresh       Refresh cookies now (headless browser)
+  login         Open visible browser for manual login (first time setup)
+  check         Check if current cookies in cc-switch DB are valid
+  status        Show scheduler status and last log entry
+  install       Install daily scheduler using launchd (default: 10:00)
+  install-cron  Install daily scheduler using crontab (default: 10:00)
+  uninstall     Remove the launchd scheduler
+  uninstall-cron  Remove the crontab scheduler
+  log           Show recent log entries (default: 30 lines)
+  help          Show this help message
 
 Setup:
   1. mimo-cookie login      # First time: log in to MiMo in the browser
-  2. mimo-cookie install    # Set up daily 10:00 auto-refresh
+  2. mimo-cookie install    # Set up daily 10:00 auto-refresh (launchd)
+     # OR
+     mimo-cookie install-cron  # Set up daily 10:00 auto-refresh (crontab)
   3. mimo-cookie check      # Verify cookies work
 
 Environment:
@@ -179,13 +215,15 @@ HELP
 }
 
 case "${1:-help}" in
-  refresh)  shift; cmd_refresh "$@" ;;
-  login)    cmd_login ;;
-  check)    cmd_check ;;
-  status)   cmd_status ;;
-  install)  cmd_install ;;
-  uninstall) cmd_uninstall ;;
-  log)      shift; cmd_log "${1:-30}" ;;
+  refresh)       shift; cmd_refresh "$@" ;;
+  login)         cmd_login ;;
+  check)         cmd_check ;;
+  status)        cmd_status ;;
+  install)       cmd_install ;;
+  install-cron)  cmd_install_cron ;;
+  uninstall)     cmd_uninstall ;;
+  uninstall-cron) cmd_uninstall_cron ;;
+  log)           shift; cmd_log "${1:-30}" ;;
   help|--help|-h) cmd_help ;;
   *)
     err "Unknown command: $1"

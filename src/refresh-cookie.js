@@ -175,7 +175,8 @@ function buildCookieString(cookies) {
 }
 
 function updateCookieInCode(code, newCookie) {
-  const cookieRegex = /(Cookie\s*:\s*`)([^`]*)(`)/;
+  // Handle both formats: Cookie: `...` and "Cookie": `...`
+  const cookieRegex = /("Cookie"\s*:\s*`|Cookie\s*:\s*`)([^`]*)(`)/;
   if (!code.match(cookieRegex)) {
     throw new Error("Could not find Cookie template literal in usage_script code");
   }
@@ -188,8 +189,12 @@ async function validateCookie(cookieString) {
       method: "GET",
       headers: {
         Cookie: cookieString,
-        "User-Agent": "cc-switch/1.0",
-        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "Accept-Encoding": "gzip, deflate, br",
+        Referer: "https://platform.xiaomimimo.com/console/plan-manage",
+        Origin: "https://platform.xiaomimimo.com",
       },
     });
     return resp.status === 200;
@@ -266,33 +271,72 @@ async function refreshCookies(loginMode = false, verbose = false) {
     // Give the page time to settle and trigger any token refresh via JS
     await page.waitForTimeout(4000);
 
-    // Trigger the usage API call (may refresh cookies)
-    try {
-      await page.evaluate(async () => {
-        await fetch(
+    // Test API call directly in browser to get the cookie string that works
+    if (verbose) log("Testing API call in browser to capture working cookie...");
+
+    const apiResult = await page.evaluate(async () => {
+      try {
+        const resp = await fetch(
           "https://platform.xiaomimimo.com/api/v1/tokenPlan/usage",
-          { credentials: "include" }
+          {
+            credentials: "include",
+            headers: {
+              "Accept": "application/json, text/plain, */*",
+            }
+          }
         );
-      });
-      if (verbose) log("Usage API call triggered from browser");
-    } catch (e) {
-      if (verbose) log("Usage API call from browser failed (non-fatal)");
-    }
 
-    await page.waitForTimeout(3000);
+        // Get response headers (includes Set-Cookie if any)
+        const headers = {};
+        resp.headers.forEach((value, key) => {
+          headers[key] = value;
+        });
 
-    const cookies = await context.cookies("https://platform.xiaomimimo.com");
+        return {
+          status: resp.status,
+          ok: resp.ok,
+          headers: headers,
+          cookie: document.cookie, // non-httpOnly cookies
+        };
+      } catch (e) {
+        return { error: e.message };
+      }
+    });
 
     if (verbose) {
-      log(`Got ${cookies.length} cookies:`);
-      cookies.forEach((c) =>
-        log(`  ${c.name} = ${c.value.substring(0, 30)}...`)
+      log(`API test result: ${JSON.stringify(apiResult, null, 2)}`);
+    }
+
+    if (apiResult.error) {
+      logError(`API call failed in browser: ${apiResult.error}`);
+      await context.close();
+      return null;
+    }
+
+    if (apiResult.status !== 200) {
+      logError(`API returned status ${apiResult.status}. Session may have expired.`);
+      await context.close();
+      return null;
+    }
+
+    // Get all cookies from browser context (including httpOnly)
+    const allCookies = await context.cookies();
+    const xiaomiCookies = allCookies.filter(c =>
+      c.domain.includes("xiaomimimo.com") || c.domain.includes(".xiaomimimo.com")
+    );
+
+    if (verbose) {
+      log(`Found ${xiaomiCookies.length} cookies in browser context:`);
+      xiaomiCookies.forEach((c) =>
+        log(`  ${c.name} = ${c.value.substring(0, 30)}... (domain: ${c.domain}, httpOnly: ${c.httpOnly})`)
       );
     }
 
-    const hasServiceToken = cookies.some(
-      (c) => c.name === "serviceToken" || c.name === "api-platform_serviceToken"
-    );
+    // Build cookie string from all xiaomi cookies
+    const cookieString = xiaomiCookies.map(c => `${c.name}=${c.value}`).join("; ");
+
+    const hasServiceToken = cookieString.includes("serviceToken") ||
+                           cookieString.includes("api-platform_serviceToken");
 
     if (!hasServiceToken) {
       logError("No serviceToken found. Session may have expired or not logged in.");
@@ -301,9 +345,8 @@ async function refreshCookies(loginMode = false, verbose = false) {
       return null;
     }
 
-    const cookieString = buildCookieString(cookies);
     const count = cookieString.split("; ").filter(Boolean).length;
-    log(`Built cookie string with ${count} cookie fields`);
+    log(`✅ Got working cookie string with ${count} cookie fields from browser`);
 
     await context.close();
     return cookieString;

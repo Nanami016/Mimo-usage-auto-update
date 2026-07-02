@@ -76,7 +76,9 @@ MIMO_REFRESH_HOUR=9 MIMO_REFRESH_MINUTE=30 ./mimo-cookie install
 │                     ↓                                │
 │  访问 MiMo 控制台 → 浏览器自动刷新 Cookie               │
 │                     ↓                                │
-│  提取 Cookie → 调用 MiMo API 验证有效性                 │
+│  浏览器内直接调用 API 测试 Cookie 有效性                 │
+│                     ↓                                │
+│  提取所有 Cookie (包括 httpOnly)                       │
 │                     ↓                                │
 │  写入 cc-switch SQLite DB (所有 MiMo Provider)         │
 │  (含自动备份)                                         │
@@ -84,17 +86,43 @@ MIMO_REFRESH_HOUR=9 MIMO_REFRESH_MINUTE=30 ./mimo-cookie install
 ```
 
 1. **持久化会话**：Chrome 使用 `.browser-profile/` 目录保存登录状态，每次刷新无需重新登录
-2. **Cookie 刷新**：MiMo 前端 JS 在页面加载时会自动续期 `serviceToken`
+2. **Cookie 刷新**：在浏览器中直接调用 API 测试 Cookie 有效性，获取到实际可用的 Cookie
 3. **数据库更新**：直接更新 `providers` 表中所有 MiMo provider 的 `meta.usage_script.code` 字段
 4. **自动备份**：每次写入前通过 `sqlite3 .backup` 创建数据库快照
+5. **定时任务**：使用 launchd（macOS 原生调度器）每天 10:00 自动运行
+
+## 实际需要的 Cookie
+
+脚本会获取以下 4 个 Cookie（不是之前以为的 6 个）：
+
+| Cookie 名称 | 说明 | httpOnly |
+| ------------ | ------ | ---------- |
+| `api-platform_serviceToken` | API 认证 Token | ✅ |
+| `userId` | 用户 ID | ❌ |
+| `api-platform_slh` | 安全验证 | ❌ |
+| `api-platform_ph` | 平台验证 | ❌ |
+
+`serviceToken` 和 `xiaomichatbot_ph` 不是必需的。
 
 ## Cookie 过期怎么办
 
 如果自动刷新失败（会话完全过期），脚本会在日志中提示。此时只需重新登录：
 
 ```bash
+# 打开浏览器手动登录
 ./mimo-cookie login
-./mimo-cookie refresh
+
+# 在浏览器中登录 Mimo 账号
+# 看到控制台页面后，在终端按 Enter 键
+
+# 立即刷新一次验证
+./mimo-cookie check
+```
+
+调试模式（显示详细信息）：
+
+```bash
+node src/refresh-cookie.js --login --verbose
 ```
 
 ## 文件结构
@@ -102,6 +130,7 @@ MIMO_REFRESH_HOUR=9 MIMO_REFRESH_MINUTE=30 ./mimo-cookie install
 ```
 Mimo-usage-auto-update/
 ├── mimo-cookie              # CLI 入口脚本
+├── run-refresh.sh           # crontab 定时任务脚本
 ├── src/
 │   └── refresh-cookie.js    # 核心刷新逻辑
 ├── logs/                    # 运行日志（gitignore）

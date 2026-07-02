@@ -36,6 +36,10 @@ npm install
 
 ### 3. 安装定时任务
 
+有两种方式可选：
+
+#### 方式一：launchd（推荐，macOS 原生）
+
 ```bash
 ./mimo-cookie install
 ```
@@ -44,6 +48,22 @@ npm install
 
 ```bash
 MIMO_REFRESH_HOUR=9 MIMO_REFRESH_MINUTE=30 ./mimo-cookie install
+```
+
+#### 方式二：crontab（通用）
+
+```bash
+# 1. 复制模板文件
+cp run-refresh.sh.example run-refresh.sh
+
+# 2. 编辑 run-refresh.sh，修改 PROJECT_DIR 为你的实际路径
+#    PROJECT_DIR="$HOME/你的实际路径/Mimo-usage-auto-update"
+
+# 3. 添加执行权限
+chmod +x run-refresh.sh
+
+# 4. 安装 crontab 定时任务
+./mimo-cookie install-cron
 ```
 
 ### 4. 验证
@@ -60,8 +80,10 @@ MIMO_REFRESH_HOUR=9 MIMO_REFRESH_MINUTE=30 ./mimo-cookie install
 | `mimo-cookie login` | 打开浏览器手动登录（首次设置 / Cookie 过期后重新登录） |
 | `mimo-cookie refresh` | 立即刷新 Cookie（无头模式） |
 | `mimo-cookie check` | 检查 cc-switch 中当前 Cookie 是否有效 |
-| `mimo-cookie install` | 安装每天 10:00 的定时刷新任务 |
-| `mimo-cookie uninstall` | 卸载定时任务 |
+| `mimo-cookie install` | 安装定时任务（launchd，推荐） |
+| `mimo-cookie install-cron` | 安装定时任务（crontab） |
+| `mimo-cookie uninstall` | 卸载 launchd 定时任务 |
+| `mimo-cookie uninstall-cron` | 卸载 crontab 定时任务 |
 | `mimo-cookie status` | 查看定时任务状态和最近日志 |
 | `mimo-cookie log [N]` | 查看最近 N 条日志（默认 30） |
 | `mimo-cookie help` | 显示帮助 |
@@ -130,7 +152,7 @@ node src/refresh-cookie.js --login --verbose
 ```
 Mimo-usage-auto-update/
 ├── mimo-cookie              # CLI 入口脚本
-├── run-refresh.sh           # crontab 定时任务脚本
+├── run-refresh.sh.example   # crontab 定时任务模板（需要复制并修改）
 ├── src/
 │   └── refresh-cookie.js    # 核心刷新逻辑
 ├── logs/                    # 运行日志（gitignore）
